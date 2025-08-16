@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Science Quiz Game</title>
+    <!-- Tailwind CSS CDN for modern, responsive styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Using a custom font for a better look -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom CSS for a beautiful, animated background */
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden; /* Hide overflow to prevent scrollbars from the background animation */
+        }
+
+        .animated-gradient {
+            background: linear-gradient(45deg, #4F46E5, #EC4899, #F97316, #14B8A6, #8B5CF6);
+            background-size: 400% 400%;
+            animation: gradient-animation 15s ease infinite;
+        }
+
+        @keyframes gradient-animation {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* Custom styling for the game container to center it */
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .card {
+            background-color: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 1.5rem; /* Large rounded corners */
+            padding: 2.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            width: 100%;
+            max-width: 600px;
+        }
+
+        /* Styling for all buttons */
+        .btn {
+            padding: 1rem 2.5rem;
+            margin: 0.5rem;
+            border-radius: 1.5rem;
+            font-weight: bold;
+            transition: transform 0.2s, box-shadow 0.2s, background-color 0.5s; /* Added transition for color change */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            color: white;
+        }
+
+        /* Hover effects for buttons */
+        .btn:hover:not(:disabled) { /* Apply hover only when not disabled */
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2), 0 4px 6px -2px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Specific button colors based on Tailwind classes */
+        .btn-purple { background-color: #8B5CF6; }
+        .btn-green { background-color: #10B981; }
+        .btn-red { background-color: #EF4444; }
+
+        /* Styles for the message box */
+        #message-box {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 1rem 2rem;
+            border-radius: 9999px; /* Fully rounded pill shape */
+            color: white;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.2);
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        .message-success { background-color: #10B981; }
+        .message-error { background-color: #EF4444; }
+    </style>
+</head>
+<body class="animated-gradient">
+    <div class="game-container">
+        <!-- Message box for feedback -->
+        <div id="message-box" class="hidden"></div>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="card">
+            <h1 class="text-4xl md:text-5xl font-extrabold text-gray-800 mb-4">Science Quiz</h1>
+            <p class="text-gray-600 mb-8">
+                Choose a difficulty and test your science knowledge! You'll be given 10 questions.
+            </p>
+            <div class="flex flex-col md:flex-row justify-center space-y-4 md:space-y-0 md:space-x-4">
+                <button onclick="startGame('easy')" class="btn btn-green">Easy</button>
+                <button onclick="startGame('hard')" class="btn btn-purple">Hard</button>
+                <button onclick="startGame('veryHard')" class="btn btn-red">Very Hard</button>
+            </div>
+        </div>
+
+        <!-- Quiz Screen -->
+        <div id="quiz-screen" class="card hidden">
+            <h2 class="text-xl md:text-2xl font-bold text-gray-700 mb-2" id="question-counter">Question 1 of 10</h2>
+            <p class="text-4xl md:text-5xl font-extrabold text-gray-800 mb-8" id="question-text">Loading...</p>
+            <div id="options-container" class="grid grid-cols-2 gap-4">
+                <!-- Buttons for options will be injected here by JavaScript -->
+            </div>
+        </div>
+
+        <!-- Score Screen -->
+        <div id="score-screen" class="card hidden">
+            <h2 class="text-3xl md:text-4xl font-extrabold text-gray-800 mb-4">Quiz Complete!</h2>
+            <p class="text-2xl md:text-3xl font-bold text-gray-700 mb-6">Your Score:</p>
+            <p class="text-6xl md:text-7xl font-extrabold text-purple-600" id="final-score">0 / 10</p>
+            <button onclick="showStartScreen()" class="btn btn-purple mt-8">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // --- Game State Variables ---
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let questions = [];
+
+        // A data structure to hold all quiz questions
+        const quizQuestions = {
+            easy: [
+                { questionText: 'What is the largest planet in our solar system?', answer: 'Jupiter', options: ['Mars', 'Jupiter', 'Saturn', 'Earth'] },
+                { questionText: 'What gas do plants breathe in?', answer: 'Carbon Dioxide', options: ['Oxygen', 'Nitrogen', 'Carbon Monoxide', 'Carbon Dioxide'] },
+                { questionText: 'What is the powerhouse of the cell?', answer: 'Mitochondria', options: ['Nucleus', 'Mitochondria', 'Cytoplasm', 'Ribosome'] },
+                { questionText: 'How many bones are in the average adult human body?', answer: '206', options: ['180', '206', '270', '300'] },
+                { questionText: 'What is the chemical symbol for Oxygen?', answer: 'O', options: ['Ox', 'O2', 'O', 'H2O'] },
+                { questionText: 'What is the freezing point of water in Celsius?', answer: '0', options: ['32', '100', '0', '-10'] },
+                { questionText: 'Which planet is closest to the Sun?', answer: 'Mercury', options: ['Venus', 'Earth', 'Mercury', 'Mars'] },
+                { questionText: 'What is the process called when liquid turns into gas?', answer: 'Evaporation', options: ['Condensation', 'Melting', 'Freezing', 'Evaporation'] },
+                { questionText: 'Which force pulls objects towards the Earth?', answer: 'Gravity', options: ['Magnetism', 'Friction', 'Gravity', 'Force'] },
+                { questionText: 'What planet is known as the "Red Planet"?', answer: 'Mars', options: ['Mars', 'Venus', 'Jupiter', 'Neptune'] }
+            ],
+            hard: [
+                { questionText: 'What is the primary component of the sun?', answer: 'Hydrogen', options: ['Helium', 'Oxygen', 'Nitrogen', 'Hydrogen'] },
+                { questionText: 'What is the chemical symbol for gold?', answer: 'Au', options: ['Ag', 'Gd', 'Go', 'Au'] },
+                { questionText: 'What is the study of living organisms called?', answer: 'Biology', options: ['Geology', 'Physics', 'Chemistry', 'Biology'] },
+                { questionText: 'What is the chemical formula for water?', answer: '$H_2O$', options: ['$H_2O$', '$CO_2$', '$NaCl$', '$O_2$'] },
+                { questionText: 'What is the name of the galaxy our solar system is in?', answer: 'Milky Way', options: ['Andromeda', 'Triangulum', 'Milky Way', 'Sombrero'] },
+                { questionText: 'What is the main component of a star?', answer: 'Hydrogen', options: ['Oxygen', 'Helium', 'Nitrogen', 'Hydrogen'] },
+                { questionText: 'What is the process of splitting atoms called?', answer: 'Nuclear Fission', options: ['Nuclear Fusion', 'Nuclear Fission', 'Radioactivity', 'Chemical Reaction'] },
+                { questionText: 'What is the hardest natural substance on Earth?', answer: 'Diamond', options: ['Graphite', 'Quartz', 'Diamond', 'Topaz'] },
+                { questionText: 'What type of energy is stored in a battery?', answer: 'Chemical Energy', options: ['Mechanical Energy', 'Thermal Energy', 'Electrical Energy', 'Chemical Energy'] },
+                { questionText: 'Who developed the theory of relativity?', answer: 'Albert Einstein', options: ['Isaac Newton', 'Stephen Hawking', 'Galileo Galilei', 'Albert Einstein'] }
+            ],
+            veryHard: [
+                { questionText: 'What is the name of the process by which a star turns hydrogen into helium?', answer: 'Nuclear fusion', options: ['Nuclear Fission', 'Combustion', 'Nuclear fusion', 'Thermodynamics'] },
+                { questionText: 'What is the unit of electric resistance?', answer: 'Ohm', options: ['Volt', 'Ampere', 'Watt', 'Ohm'] },
+                { questionText: 'What is the largest organ in the human body?', answer: 'Skin', options: ['Liver', 'Heart', 'Brain', 'Skin'] },
+                { questionText: 'What theory describes the expansion of the universe from a single point?', answer: 'Big Bang Theory', options: ['Theory of Relativity', 'Quantum Theory', 'String Theory', 'Big Bang Theory'] },
+                { questionText: 'What is the phenomenon of a light beam bending as it passes through a different medium?', answer: 'Refraction', options: ['Reflection', 'Diffraction', 'Refraction', 'Absorption'] },
+                { questionText: 'What is the approximate speed of light in a vacuum?', answer: '$3 \times 10^8$ m/s', options: ['$3 \times 10^7$ m/s', '$3 \times 10^8$ m/s', '$3 \times 10^9$ m/s', '$3 \times 10^6$ m/s'] },
+                { questionText: 'Which element has the symbol Fe?', answer: 'Iron', options: ['Fluorine', 'Gold', 'Iron', 'Potassium'] },
+                { questionText: 'What is the process of a solid turning directly into a gas?', answer: 'Sublimation', options: ['Condensation', 'Evaporation', 'Sublimation', 'Deposition'] },
+                { questionText: 'What is the main function of red blood cells?', answer: 'Transporting oxygen', options: ['Fighting infection', 'Clotting blood', 'Transporting nutrients', 'Transporting oxygen'] },
+                { questionText: 'Which law of thermodynamics states that energy cannot be created or destroyed?', answer: 'First Law', options: ['Zeroth Law', 'First Law', 'Second Law', 'Third Law'] }
+            ]
+        };
+
+        // --- DOM Elements ---
+        const startScreen = document.getElementById('start-screen');
+        const quizScreen = document.getElementById('quiz-screen');
+        const scoreScreen = document.getElementById('score-screen');
+        const questionText = document.getElementById('question-text');
+        const optionsContainer = document.getElementById('options-container');
+        const questionCounter = document.getElementById('question-counter');
+        const finalScore = document.getElementById('final-score');
+        const messageBox = document.getElementById('message-box');
+
+        // --- Game Logic ---
+
+        /**
+         * Shuffles an array in place using the Fisher-Yates algorithm.
+         * @param {Array} array - The array to shuffle.
+         */
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        /**
+         * Shows a temporary message to the user for feedback.
+         * @param {string} message - The message to display.
+         * @param {boolean} isCorrect - True for correct, false for incorrect.
+         */
+        function showMessage(message, isCorrect) {
+            messageBox.textContent = message;
+            messageBox.classList.remove('hidden', 'message-success', 'message-error');
+            
+            if (isCorrect) {
+                messageBox.classList.add('message-success');
+            } else {
+                messageBox.classList.add('message-error');
+            }
+
+            // Force reflow to restart the animation
+            void messageBox.offsetWidth;
+
+            messageBox.style.opacity = '1';
+
+            // Hide the message after 1.5 seconds
+            setTimeout(() => {
+                messageBox.style.opacity = '0';
+            }, 1500);
+        }
+
+        /**
+         * Displays the current question on the screen.
+         */
+        function showQuestion() {
+            // Check if all questions have been answered
+            if (currentQuestionIndex >= questions.length) {
+                showScoreScreen();
+                return;
+            }
+
+            // Update the question counter
+            questionCounter.textContent = `Question ${currentQuestionIndex + 1} of 10`;
+
+            const currentQuestion = questions[currentQuestionIndex];
+            questionText.innerHTML = currentQuestion.questionText; // Use innerHTML for LaTeX
+            optionsContainer.innerHTML = ''; // Clear previous options
+
+            // Create buttons for each option
+            currentQuestion.options.forEach(option => {
+                const button = document.createElement('button');
+                button.innerHTML = option; // Use innerHTML for options as well
+                button.dataset.answer = option; 
+                button.classList.add('btn', 'btn-purple', 'w-full', 'p-4');
+                button.onclick = () => checkAnswer(button);
+                optionsContainer.appendChild(button);
+            });
+        }
+
+        /**
+         * Checks the user's selected answer and proceeds to the next question.
+         * @param {HTMLElement} clickedButton - The button element that was clicked.
+         */
+        function checkAnswer(clickedButton) {
+            // Disable all buttons to prevent multiple clicks
+            const optionButtons = optionsContainer.querySelectorAll('button');
+            optionButtons.forEach(btn => btn.disabled = true);
+
+            const selectedAnswer = clickedButton.dataset.answer;
+            const currentQuestion = questions[currentQuestionIndex];
+            const correctAnswer = currentQuestion.answer;
+
+            // Immediately change the clicked button to yellow to indicate it was selected
+            clickedButton.classList.remove('btn-purple');
+            clickedButton.style.backgroundColor = '#FACC15'; // Tailwind's yellow-400
+
+            let isCorrect = (selectedAnswer === correctAnswer);
+
+            // Change color based on correctness after a small delay for the yellow flash
+            setTimeout(() => {
+                // Remove yellow color and apply final color
+                clickedButton.style.backgroundColor = ''; // Reset inline style
+                
+                if (isCorrect) {
+                    score++;
+                    showMessage('Correct!', true);
+                    clickedButton.classList.remove('btn-purple');
+                    clickedButton.classList.add('btn-green');
+                } else {
+                    showMessage(`Incorrect! The answer was ${correctAnswer}`, false);
+                    clickedButton.classList.remove('btn-purple');
+                    clickedButton.classList.add('btn-red');
+                    
+                    // Find the correct button and highlight it in green
+                    const correctButton = Array.from(optionButtons).find(btn => btn.dataset.answer === correctAnswer);
+                    if (correctButton) {
+                        correctButton.classList.remove('btn-purple');
+                        correctButton.classList.add('btn-green');
+                    }
+                }
+            }, 500); // Wait for 0.5 seconds for the yellow flash to pass
+
+            // Wait for 1.5 seconds before moving to the next question
+            setTimeout(() => {
+                currentQuestionIndex++;
+                showQuestion();
+            }, 1500);
+        }
+        
+        /**
+         * Hides all screens and shows the start screen.
+         */
+        function showStartScreen() {
+            quizScreen.classList.add('hidden');
+            scoreScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+        }
+
+        /**
+         * Hides all screens and shows the quiz screen.
+         * @param {string} difficulty - The difficulty level chosen by the user.
+         */
+        function startGame(difficulty) {
+            // Reset game state
+            currentQuestionIndex = 0;
+            score = 0;
+            
+            // Get all questions for the chosen difficulty and shuffle them
+            const difficultyQuestions = [...quizQuestions[difficulty]];
+            shuffleArray(difficultyQuestions);
+
+            // Select the first 10 questions
+            questions = difficultyQuestions.slice(0, 10);
+
+            startScreen.classList.add('hidden');
+            scoreScreen.classList.add('hidden');
+            quizScreen.classList.remove('hidden');
+            
+            showQuestion();
+        }
+
+        /**
+         * Hides all screens and shows the final score.
+         */
+        function showScoreScreen() {
+            quizScreen.classList.add('hidden');
+            finalScore.textContent = `${score} / 10`;
+            scoreScreen.classList.remove('hidden');
+        }
+
+        // Initially show the start screen
+        document.addEventListener('DOMContentLoaded', showStartScreen);
+    </script>
+</body>
+  </html>
+  
